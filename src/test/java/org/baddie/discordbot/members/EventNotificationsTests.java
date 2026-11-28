@@ -51,7 +51,7 @@ class EventNotificationsTests {
         var builder = RestClient.builder().baseUrl(API);
         server = MockRestServiceServer.bindTo(builder).build();
         controller = new EventNotificationsController(jda, builder.build(), GUILD, CHANNEL, "announcement-key",
-                "dm-key", "https://event.example");
+                "dm-key");
     }
 
     @Test
@@ -69,17 +69,33 @@ class EventNotificationsTests {
     }
 
     @Test
-    void sendsDirectMessageWithoutChatContentAndWithDeduplication() {
+    void sendsTheSuppliedMessageWithOnlyTheTwoBodyFields() {
+        String text = "Тестовое сообщение\nВторая строка @here";
         server.expect(requestTo(API + "/users/@me/channels")).andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.recipient_id").value(USER))
                 .andRespond(withSuccess("{\"id\":\"" + CHANNEL + "\"}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(API + "/channels/" + CHANNEL + "/messages"))
-                .andExpect(jsonPath("$.content").value("У тебя новое сообщение от Тайного Санты. Посмотри на сайте: https://event.example/secret-santa"))
+                .andExpect(jsonPath("$.content").value(text))
+                .andExpect(jsonPath("$.allowed_mentions.parse").isEmpty())
+                .andExpect(jsonPath("$.nonce").doesNotExist())
+                .andRespond(withSuccess());
+        controller.notifySanta("dm-key", null, new EventNotificationsController.DirectMessage(USER, text));
+        server.verify();
+    }
+
+    @Test
+    void supportsDeduplicationForAutomaticRetries() {
+        server.expect(requestTo(API + "/users/@me/channels")).andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.recipient_id").value(USER))
+                .andRespond(withSuccess("{\"id\":\"" + CHANNEL + "\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(API + "/channels/" + CHANNEL + "/messages"))
+                .andExpect(jsonPath("$.content").value("У тебя новое сообщение"))
                 .andExpect(jsonPath("$.allowed_mentions.parse").isEmpty())
                 .andExpect(jsonPath("$.nonce").value("ny27:d:1"))
                 .andExpect(jsonPath("$.enforce_nonce").value(true))
                 .andRespond(withSuccess());
-        controller.notifySanta("dm-key", new EventNotificationsController.SantaNotice(USER, "santa", "ny27:d:1"));
+        controller.notifySanta("dm-key", "ny27:d:1",
+                new EventNotificationsController.DirectMessage(USER, "У тебя новое сообщение"));
         server.verify();
     }
 
@@ -87,8 +103,8 @@ class EventNotificationsTests {
     void reportsClosedDirectMessagesWithoutRetryingThem() {
         server.expect(requestTo(API + "/users/@me/channels"))
                 .andRespond(withStatus(HttpStatus.FORBIDDEN));
-        assertThatThrownBy(() -> controller.notifySanta("dm-key",
-                new EventNotificationsController.SantaNotice(USER, "recipient", "ny27:t:1")))
+        assertThatThrownBy(() -> controller.notifySanta("dm-key", null,
+                new EventNotificationsController.DirectMessage(USER, "Тестовое сообщение")))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode().value()).isEqualTo(422));
         server.verify();

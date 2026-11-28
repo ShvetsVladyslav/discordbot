@@ -19,11 +19,11 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -36,7 +36,6 @@ public class EventNotificationsController {
     private final String announcementChannel;
     private final String announcementKey;
     private final String notificationKey;
-    private final String siteUrl;
 
     @Autowired
     public EventNotificationsController(JDA jda, RestClient.Builder builder,
@@ -44,20 +43,18 @@ public class EventNotificationsController {
             @Value("${service.discord.guildId:}") String guildId,
             @Value("${service.event.announcement-channel-id:}") String announcementChannel,
             @Value("${service.event.announcement-key:}") String announcementKey,
-            @Value("${service.event.notification-key:}") String notificationKey,
-            @Value("${service.event.site-url:}") String siteUrl) {
-        this(jda, discordClient(builder, token), guildId, announcementChannel, announcementKey, notificationKey, siteUrl);
+            @Value("${service.event.notification-key:}") String notificationKey) {
+        this(jda, discordClient(builder, token), guildId, announcementChannel, announcementKey, notificationKey);
     }
 
     EventNotificationsController(JDA jda, RestClient discord, String guildId, String announcementChannel,
-                                 String announcementKey, String notificationKey, String siteUrl) {
+                                 String announcementKey, String notificationKey) {
         this.jda = jda;
         this.discord = discord;
         this.guildId = guildId;
         this.announcementChannel = announcementChannel;
         this.announcementKey = announcementKey;
         this.notificationKey = notificationKey;
-        this.siteUrl = siteUrl;
     }
 
     private static RestClient discordClient(RestClient.Builder builder, String token) {
@@ -91,18 +88,20 @@ public class EventNotificationsController {
     @PostMapping("/santa")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void notifySanta(@RequestHeader(name = "X-Event-Notification-Key", required = false) String key,
-                            @RequestBody SantaNotice notice) {
+                            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                            @RequestBody DirectMessage notice) {
         authorize(notificationKey, key);
         if (notice.recipientId() == null || !notice.recipientId().matches("[0-9]{17,20}")
-                || notice.notificationId() == null || !notice.notificationId().matches("[A-Za-z0-9:-]{1,25}")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Santa notification");
+                || notice.message() == null || notice.message().isBlank() || notice.message().length() > 2000
+                || (idempotencyKey != null && !idempotencyKey.matches("[A-Za-z0-9:-]{1,25}"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid direct message");
         }
-        String sender = "santa".equals(notice.from()) ? "Тайного Санты"
-                : "recipient".equals(notice.from()) ? "подопечного" : null;
-        if (sender == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sender role");
+        Map<String, Object> body = new HashMap<>(Map.of(
+                "content", notice.message(), "allowed_mentions", Map.of("parse", List.of())));
+        if (idempotencyKey != null) {
+            body.put("nonce", idempotencyKey);
+            body.put("enforce_nonce", true);
         }
-        URI site = SantaNotificationPoller.siteOrigin(siteUrl);
         try {
             DiscordChannel channel = discord.post().uri("/users/@me/channels")
                     .contentType(MediaType.APPLICATION_JSON).body(Map.of("recipient_id", notice.recipientId()))
@@ -110,11 +109,7 @@ public class EventNotificationsController {
             if (channel == null || channel.id() == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Discord returned no DM channel");
             }
-            send(channel.id(), Map.of(
-                    "content", "У тебя новое сообщение от " + sender + ". Посмотри на сайте: "
-                            + site.resolve("/secret-santa"),
-                    "allowed_mentions", Map.of("parse", List.of()),
-                    "nonce", notice.notificationId(), "enforce_nonce", true), true);
+            send(channel.id(), body, true);
         } catch (RestClientException error) {
             throw discordError(error, true);
         }
@@ -145,6 +140,6 @@ public class EventNotificationsController {
     }
 
     public record Announcement(String text) {}
-    public record SantaNotice(String recipientId, String from, String notificationId) {}
+    public record DirectMessage(String recipientId, String message) {}
     private record DiscordChannel(String id) {}
 }

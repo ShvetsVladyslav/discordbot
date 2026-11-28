@@ -61,8 +61,10 @@ Both write endpoints return HTTP 204 on success and require separate server-side
 | Endpoint | Header | JSON |
 | --- | --- | --- |
 | `POST /api/event/notifications/announcement` | `X-Event-Announcement-Key` | `{"text":"Новогодний ивент открыт!"}` |
-| `POST /api/event/notifications/santa` | `X-Event-Notification-Key` | `{"recipientId":"123456789012345678","from":"santa","notificationId":"ny27:d:1"}` |
+| `POST /api/event/notifications/santa` | `X-Event-Notification-Key` | `{"recipientId":"123456789012345678","message":"Тестовое сообщение"}` |
 
 Set `EVENT_ANNOUNCEMENT_KEY` and `EVENT_ANNOUNCEMENT_CHANNEL_ID` on the bot host. The bot posts a single `@here` in the configured guild channel and needs permission to send messages and mention everyone there.
 
-For Santa reminders, set the same `EVENT_NOTIFICATION_KEY` in the bot host and Sites secrets. On the bot host set `SANTA_SITE_URL` to the event site's HTTPS origin, `SANTA_SITE_ACCESS_TOKEN` to the Sites service-access token for a private site, and `SANTA_NOTIFICATION_POLL_ENABLED=true`. Keep the Sites service token only on the bot host. The bot checks the site every 30 seconds. The site calls the bot's DM endpoint for eligible unread messages. The value of `from` is `santa` or `recipient`. A Discord user who cannot receive the DM produces HTTP 422. DM text contains the sender role and the site link.
+The DM endpoint sends the supplied `message` verbatim, up to 2,000 characters, without triggering mentions. A Discord user who cannot receive the DM produces HTTP 422. The site can supply an optional `Idempotency-Key` header for retries.
+
+For Santa reminders, set the same `EVENT_NOTIFICATION_KEY` in the bot host and Sites secrets. On the bot host set `SANTA_SITE_URL` to the event site's HTTPS origin, `SANTA_SITE_ACCESS_TOKEN` to the Sites service-access token for a private site, and `SANTA_NOTIFICATION_POLL_ENABLED=true`. Keep the Sites service token only on the bot host. The bot checks the site every 30 seconds. The site prepares the reminder text with the sender role and the site link, then calls the DM endpoint.
