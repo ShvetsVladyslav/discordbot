@@ -1,6 +1,7 @@
 HELP.md
 target/
 envs/
+/data/tier-list/
 
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/

@@ -29,6 +29,7 @@ public class DiscordMembersService {
     private final LongSupplier nanoTime;
     private List<String> cachedUsernames;
     private Map<String, EventProfile> cachedProfiles;
+    private List<TierListMember> cachedTierListMembers;
     private long cacheLoadedAt;
     private static final long CACHE_TTL_NANOS = Duration.ofMinutes(10).toNanos();
 
@@ -64,17 +65,28 @@ public class DiscordMembersService {
         return cachedProfiles.getOrDefault(username, new EventProfile(false, null, List.of(), null, null));
     }
 
+    public synchronized List<TierListMember> getTierListMembers() {
+        refreshCacheIfNeeded();
+        return cachedTierListMembers;
+    }
+
     private void refreshCacheIfNeeded() {
         if (cachedUsernames == null || nanoTime.getAsLong() - cacheLoadedAt >= CACHE_TTL_NANOS) {
             List<DiscordMember> members = loadMembers();
             List<String> refreshed = members.stream().map(member -> member.user().username()).toList();
             Map<String, EventProfile> profiles = new HashMap<>();
-            members.forEach(member -> profiles.put(member.user().username(), new EventProfile(
-                    true, displayName(member), member.roles() == null ? List.of() : List.copyOf(member.roles()),
-                    member.joined_at(), avatarUrl(member))));
+            List<TierListMember> tierListMembers = new ArrayList<>(members.size());
+            for (DiscordMember member : members) {
+                String name = displayName(member);
+                String avatar = avatarUrl(member);
+                profiles.put(member.user().username(), new EventProfile(true, name,
+                        member.roles() == null ? List.of() : List.copyOf(member.roles()), member.joined_at(), avatar));
+                tierListMembers.add(new TierListMember(member.user().id(), name, avatar));
+            }
             Map<String, EventProfile> refreshedProfiles = Map.copyOf(profiles);
             cachedUsernames = List.copyOf(refreshed);
             cachedProfiles = refreshedProfiles;
+            cachedTierListMembers = List.copyOf(tierListMembers);
             cacheLoadedAt = nanoTime.getAsLong();
         }
     }
@@ -170,6 +182,7 @@ public class DiscordMembersService {
         }
     }
     public record MemberResponse(String nick, List<String> roles) {}
+    public record TierListMember(String id, String displayName, String avatarUrl) {}
     public record DiscordMember(String nick, List<String> roles, DiscordUser user, String joined_at, String avatar) {
         public DiscordMember(String nick, List<String> roles, DiscordUser user) {
             this(nick, roles, user, null, null);

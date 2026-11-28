@@ -39,3 +39,17 @@ Uses the same exact Discord username lookup and shared 10-minute cache as `/exis
 Avatar priority: guild-specific avatar, global user avatar, then Discord's default avatar. Custom avatars request size 512; animated hashes use animated WebP. Default avatar images have a fixed resolution even when a size is requested. URL construction follows [Discord's image formatting reference](https://github.com/discord/discord-api-docs/blob/main/developers/reference.mdx#image-formatting).
 
 For an unknown username, `member` is `false`, `displayName`, `joined_at` and `avatarUrl` are `null`, and `roles` is empty. Avatar changes follow the shared cache lifetime; restarting the bot clears that cache. Deploy/restart the updated bot for the new field to appear in the hosted API. The BADDIE website already reads `avatarUrl`.
+
+## Local Discord tier list
+
+Start the bot with the existing Discord token and guild configuration:
+
+```powershell
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--service.tier-list.enabled=true --server.address=127.0.0.1"
+```
+
+Open [the tier list](http://127.0.0.1:8080/tier-list). Use an available port if another app already uses 8080. The page and its roster endpoint are disabled by default. Enable them only on a local or access-controlled instance, since everyone who can access that instance can read the roster.
+
+The first successful request saves the full roster to `data/tier-list/members.json`. Later requests read this snapshot, including after a server restart. Set `service.tier-list.roster-file` to use a different file on persistent storage. To import the current Discord roster again, stop the app, remove the snapshot, and restart.
+
+Tiers, placements, and removals are saved in the current browser. Removing a card excludes it from the tier list after refresh without changing server membership.
