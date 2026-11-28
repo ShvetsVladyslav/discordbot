@@ -53,3 +53,16 @@ Open [the tier list](http://127.0.0.1:8080/tier-list). Use an available port if 
 The first successful request saves the full roster to `data/tier-list/members.json`. Later requests read this snapshot, including after a server restart. Set `service.tier-list.roster-file` to use a different file on persistent storage. To import the current Discord roster again, stop the app, remove the snapshot, and restart.
 
 Tiers, placements, and removals are saved in the current browser. Removing a card excludes it from the tier list after refresh without changing server membership.
+
+## Event notifications
+
+Both write endpoints return HTTP 204 on success and require separate server-side keys. Keep those keys out of browser code and Git.
+
+| Endpoint | Header | JSON |
+| --- | --- | --- |
+| `POST /api/event/notifications/announcement` | `X-Event-Announcement-Key` | `{"text":"Новогодний ивент открыт!"}` |
+| `POST /api/event/notifications/santa` | `X-Event-Notification-Key` | `{"recipientId":"123456789012345678","from":"santa","notificationId":"ny27:d:1"}` |
+
+Set `EVENT_ANNOUNCEMENT_KEY` and `EVENT_ANNOUNCEMENT_CHANNEL_ID` on the bot host. The bot posts a single `@here` in the configured guild channel and needs permission to send messages and mention everyone there.
+
+For Santa reminders, set the same `EVENT_NOTIFICATION_KEY` in the bot host and Sites secrets. On the bot host set `SANTA_SITE_URL` to the event site's HTTPS origin, `SANTA_SITE_ACCESS_TOKEN` to the Sites service-access token for a private site, and `SANTA_NOTIFICATION_POLL_ENABLED=true`. Keep the Sites service token only on the bot host. The bot checks the site every 30 seconds. The site calls the bot's DM endpoint for eligible unread messages. The value of `from` is `santa` or `recipient`. A Discord user who cannot receive the DM produces HTTP 422. DM text contains the sender role and the site link.
