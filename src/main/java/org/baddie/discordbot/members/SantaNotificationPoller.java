@@ -14,12 +14,14 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Component
 @ConditionalOnProperty(prefix = "service.event", name = "santa-poll-enabled", havingValue = "true")
 public class SantaNotificationPoller {
     private static final Logger log = LoggerFactory.getLogger(SantaNotificationPoller.class);
+    private static final int MAX_BATCHES_PER_POLL = 12;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final AtomicBoolean polling = new AtomicBoolean();
     private final HttpRequest request;
@@ -35,10 +37,10 @@ public class SantaNotificationPoller {
         this.request = builder.build();
     }
 
-    @Scheduled(fixedDelayString = "${service.event.santa-poll-interval-ms:30000}")
+    @Scheduled(fixedDelayString = "${service.event.santa-poll-interval-ms:300000}")
     public void poll() {
         if (!polling.compareAndSet(false, true)) return;
-        client.sendAsync(request, HttpResponse.BodyHandlers.discarding()).whenComplete((response, failure) -> {
+        pollBatch(MAX_BATCHES_PER_POLL).whenComplete((response, failure) -> {
             try {
                 if (failure != null) {
                     log.warn("Santa notification poll failed: {}", failure.getClass().getSimpleName());
@@ -48,6 +50,16 @@ public class SantaNotificationPoller {
             } finally {
                 polling.set(false);
             }
+        });
+    }
+
+    private CompletableFuture<HttpResponse<Void>> pollBatch(int remaining) {
+        return client.sendAsync(request, HttpResponse.BodyHandlers.discarding()).thenCompose(response -> {
+            boolean pending = response.headers().firstValue("X-Santa-Notifications-Pending").filter("1"::equals).isPresent();
+            if (response.statusCode() == 204 && pending && remaining > 1) {
+                return pollBatch(remaining - 1);
+            }
+            return CompletableFuture.completedFuture(response);
         });
     }
 
