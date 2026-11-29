@@ -64,6 +64,21 @@ class DiscordUsernameCacheTests {
         server.verify();
     }
 
+    @Test void partnerDrawExcludesBotsAndTheRequestingMember() {
+        server.expect(requestTo(FIRST_PAGE)).andRespond(withSuccess("""
+                [
+                  {"user":{"id":"123456789012345679","username":"viewer"}},
+                  {"user":{"id":"123456789012345680","username":"friend"},"nick":"Снежок"},
+                  {"user":{"id":"123456789012345681","username":"robot","bot":true}}
+                ]
+                """, MediaType.APPLICATION_JSON));
+        assertThat(service.randomEventPartner("123456789012345679"))
+                .isEqualTo(new DiscordMembersService.EventPartner("123456789012345680", "Снежок"));
+        assertThat(service.randomEventPartner("123456789012345680"))
+                .isEqualTo(new DiscordMembersService.EventPartner("123456789012345679", "viewer"));
+        server.verify();
+    }
+
     @Test void profileSharesMembershipCacheAndRefreshesServerNicknameAfterTenMinutes() {
         server.expect(requestTo(FIRST_PAGE)).andRespond(withSuccess(
                 "[{\"user\":{\"id\":\"123456789012345679\",\"username\":\"operator\",\"global_name\":\"Global\"},\"nick\":\"server nickname\"}]",

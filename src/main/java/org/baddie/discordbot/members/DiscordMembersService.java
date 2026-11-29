@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.function.LongSupplier;
+import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
@@ -30,6 +31,7 @@ public class DiscordMembersService {
     private List<String> cachedUsernames;
     private Map<String, EventProfile> cachedProfiles;
     private List<TierListMember> cachedTierListMembers;
+    private List<EventPartner> cachedEventPartners;
     private long cacheLoadedAt;
     private static final long CACHE_TTL_NANOS = Duration.ofMinutes(10).toNanos();
 
@@ -70,6 +72,12 @@ public class DiscordMembersService {
         return cachedTierListMembers;
     }
 
+    public synchronized EventPartner randomEventPartner(String exclude) {
+        refreshCacheIfNeeded();
+        var eligible = cachedEventPartners.stream().filter(member -> !member.id().equals(exclude)).toList();
+        return eligible.isEmpty() ? null : eligible.get(ThreadLocalRandom.current().nextInt(eligible.size()));
+    }
+
     private void refreshCacheIfNeeded() {
         if (cachedUsernames == null || nanoTime.getAsLong() - cacheLoadedAt >= CACHE_TTL_NANOS) {
             List<DiscordMember> members = loadMembers();
@@ -87,6 +95,8 @@ public class DiscordMembersService {
             cachedUsernames = List.copyOf(refreshed);
             cachedProfiles = refreshedProfiles;
             cachedTierListMembers = List.copyOf(tierListMembers);
+            cachedEventPartners = members.stream().filter(member -> !Boolean.TRUE.equals(member.user().bot()))
+                    .map(member -> new EventPartner(member.user().id(), displayName(member))).toList();
             cacheLoadedAt = nanoTime.getAsLong();
         }
     }
@@ -183,6 +193,7 @@ public class DiscordMembersService {
     }
     public record MemberResponse(String nick, List<String> roles) {}
     public record TierListMember(String id, String displayName, String avatarUrl) {}
+    public record EventPartner(String id, String displayName) {}
     public record DiscordMember(String nick, List<String> roles, DiscordUser user, String joined_at, String avatar) {
         public DiscordMember(String nick, List<String> roles, DiscordUser user) {
             this(nick, roles, user, null, null);
@@ -191,9 +202,12 @@ public class DiscordMembersService {
             this(nick, roles, user, joined_at, null);
         }
     }
-    public record DiscordUser(String id, String username, String global_name, String avatar, String discriminator) {
+    public record DiscordUser(String id, String username, String global_name, String avatar, String discriminator, Boolean bot) {
+        public DiscordUser(String id, String username, String global_name, String avatar, String discriminator) {
+            this(id, username, global_name, avatar, discriminator, false);
+        }
         public DiscordUser(String id, String username, String global_name) {
-            this(id, username, global_name, null, "0");
+            this(id, username, global_name, null, "0", false);
         }
     }
 }

@@ -18,6 +18,8 @@ For the Halloween site, set `DISCORDBOT_URL` to the hosting base URL above and c
 
 The endpoint supports server-to-server calls. Browser cross-origin access is not enabled; use the site's backend for the OAuth membership check.
 
+`GET /api/event/members/partner?exclude=<viewer-Discord-ID>` returns one random human guild member as `{"id":"…","displayName":"…"}`. Authenticate with `X-Event-Notification-Key`. The roster uses the same membership cache and excludes the requesting account and bots.
+
 ## Member profile and avatar
 
 ```text

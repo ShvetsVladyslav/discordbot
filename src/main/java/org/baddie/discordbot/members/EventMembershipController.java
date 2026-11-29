@@ -1,9 +1,11 @@
 package org.baddie.discordbot.members;
 
 import io.swagger.v3.oas.annotations.Operation;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -12,9 +14,25 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/event/members")
 public class EventMembershipController {
     private final DiscordMembersService service;
+    private final String eventKey;
 
-    public EventMembershipController(DiscordMembersService service) {
+    public EventMembershipController(DiscordMembersService service,
+                                     @Value("${service.event.notification-key:}") String eventKey) {
         this.service = service;
+        this.eventKey = eventKey;
+    }
+
+    @GetMapping("/partner")
+    @Operation(summary = "Pick a random human guild member for the event site")
+    public DiscordMembersService.EventPartner partner(@RequestParam String exclude,
+            @RequestHeader(name = "X-Event-Notification-Key", required = false) String key) {
+        EventNotificationsController.authorize(eventKey, key);
+        if (!exclude.matches("[0-9]{17,20}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Discord user ID");
+        }
+        var member = service.randomEventPartner(exclude);
+        if (member == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No eligible partner");
+        return member;
     }
 
     @GetMapping("/exists")

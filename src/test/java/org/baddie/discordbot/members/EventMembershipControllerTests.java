@@ -8,7 +8,7 @@ import static org.mockito.Mockito.*;
 
 class EventMembershipControllerTests {
     private final DiscordMembersService service = mock(DiscordMembersService.class);
-    private final EventMembershipController controller = new EventMembershipController(service);
+    private final EventMembershipController controller = new EventMembershipController(service, "test-event-key");
 
     @Test void delegatesExactUsernameAndReturnsBoolean() {
         when(service.usernameExists("operator")).thenReturn(true);
@@ -35,6 +35,17 @@ class EventMembershipControllerTests {
         when(service.getEventProfile("operator")).thenReturn(profile);
         assertThat(controller.profile("operator")).isEqualTo(profile);
         verify(service).getEventProfile("operator");
+    }
+
+    @Test void partnerRequiresTheServerKeyAndUsesTheViewerId() {
+        String viewer = "123456789012345679";
+        var partner = new DiscordMembersService.EventPartner("123456789012345680", "Снежок");
+        assertThatThrownBy(() -> controller.partner(viewer, "invalid"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+        verifyNoInteractions(service);
+        when(service.randomEventPartner(viewer)).thenReturn(partner);
+        assertThat(controller.partner(viewer, "test-event-key")).isEqualTo(partner);
     }
 
     @Test void profileJsonIncludesAvatarUrlAlongsideExistingFields() throws Exception {
