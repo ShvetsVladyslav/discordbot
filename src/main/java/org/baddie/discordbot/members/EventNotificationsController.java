@@ -132,7 +132,7 @@ public class EventNotificationsController {
         return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Discord notification failed");
     }
 
-    static void authorize(String expected, String received) {
+    public static void authorize(String expected, String received) {
         if (expected.isBlank() || received == null || !MessageDigest.isEqual(
                 expected.getBytes(StandardCharsets.UTF_8), received.getBytes(StandardCharsets.UTF_8))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
