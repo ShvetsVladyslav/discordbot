@@ -40,7 +40,7 @@ public class EventNotificationsController {
     private static final String[] MINI_EVENT_IMAGES = {
             "tree.jpg", "star.jpg", "gift.jpg", "bear.jpg", "penguin.jpg", "gingerbread.jpg"
     };
-    private static final int SUPPRESS_EMBEDS = 1 << 2;
+    private static final String MINI_EVENT_BOARD = "https://baddie-new-year-2027.burni.chatgpt.site/events";
     private final JDA jda;
     private final RestClient discord;
     private final String guildId;
@@ -112,47 +112,33 @@ public class EventNotificationsController {
         if (!(jda.getGuildChannelById(MINI_EVENT_CHANNEL) instanceof GuildMessageChannel channel)
                 || !channel.getGuild().getId().equals(guildId) || !channel.canTalk()
                 || !channel.getGuild().getSelfMember().hasPermission(channel,
-                        Permission.MESSAGE_ATTACH_FILES, Permission.MESSAGE_MENTION_EVERYONE)) {
+                        Permission.MESSAGE_ATTACH_FILES, Permission.MESSAGE_EMBED_LINKS, Permission.MESSAGE_MENTION_EVERYONE)) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Mini-event channel is unavailable");
         }
-        String capacity = event.capacity() == null ? "Без ограничений" : event.capacity().toString();
-        String title = muteMassMentions(event.title().strip()).replaceAll("\\s+", " ")
-                .replace("\\", "\\\\").replace("*", "\\*").replace("_", "\\_")
-                .replace("~", "\\~").replace("`", "\\`").replace("|", "\\|");
-        String header = "🎄 **BADDIE | " + title + "**\n📣 <@" + organizer + "> организовал ивент\n\n";
-        String description = muteMassMentions(event.description().strip());
-        String details = "\n\n👥 **Количество мест:** " + capacity + "\n🕒 **Время:** " + time + "\n\n@here";
-        if (header.length() + description.length() + details.length() <= 2000) {
-            sendMiniEventText(channel.getId(), header + description + details, List.of(organizer), true);
-        } else {
-            int split = 2000 - header.length() - details.length();
-            if (Character.isHighSurrogate(description.charAt(split - 1))) split--;
-            int wordBoundary = split;
-            while (wordBoundary > split - 100 && !Character.isWhitespace(description.charAt(wordBoundary))) {
-                wordBoundary--;
-            }
-            if (Character.isWhitespace(description.charAt(wordBoundary))) split = wordBoundary;
-            sendMiniEventText(channel.getId(), header + description.substring(0, split).stripTrailing(), List.of(organizer), false);
-            sendMiniEventText(channel.getId(), description.substring(split).stripLeading() + details, List.of(), true);
-        }
+        sendMiniEvent(channel.getId(), event, organizer, time);
     }
 
     private static String muteMassMentions(String text) {
         return text.replace("@everyone", "@\u200Beveryone").replace("@here", "@\u200Bhere");
     }
 
-    private void sendMiniEventText(String channelId, String content, List<String> allowedUsers, boolean attachImage) {
-        Map<String, Object> payload = new HashMap<>(Map.of(
-                "content", content, "flags", SUPPRESS_EMBEDS,
-                "allowed_mentions", Map.of("parse", attachImage ? List.of("everyone") : List.of(),
-                        "users", allowedUsers)));
-        if (!attachImage) {
-            send(channelId, payload, false);
-            return;
-        }
+    private void sendMiniEvent(String channelId, MiniEvent event, String organizer, String time) {
         String filename = MINI_EVENT_IMAGES[ThreadLocalRandom.current().nextInt(MINI_EVENT_IMAGES.length)];
         var image = new ClassPathResource("event-announcement-images/" + filename);
-        payload.put("attachments", List.of(Map.of("id", 0, "filename", filename)));
+        String capacity = event.capacity() == null ? "Без ограничений" : event.capacity().toString();
+        Map<String, Object> embed = Map.of(
+                "title", muteMassMentions(event.title().strip()).replaceAll("\\s+", " "),
+                "description", muteMassMentions(event.description().strip()),
+                "thumbnail", Map.of("url", "attachment://" + filename),
+                "fields", List.of(
+                        Map.of("name", "👥 Количество мест", "value", capacity, "inline", true),
+                        Map.of("name", "🕒 Время", "value", time, "inline", true),
+                        Map.of("name", "Присоединиться к ивенту:", "value", MINI_EVENT_BOARD)));
+        Map<String, Object> payload = Map.of(
+                "content", "<@" + organizer + "> организовал ивент\n@here",
+                "allowed_mentions", Map.of("parse", List.of("everyone"), "users", List.of(organizer)),
+                "attachments", List.of(Map.of("id", 0, "filename", filename)),
+                "embeds", List.of(embed));
         var parts = new LinkedMultiValueMap<String, Object>();
         var jsonHeaders = new HttpHeaders();
         jsonHeaders.setContentType(MediaType.APPLICATION_JSON);
