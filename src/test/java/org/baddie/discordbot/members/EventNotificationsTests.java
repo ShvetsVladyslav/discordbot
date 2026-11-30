@@ -42,12 +42,14 @@ class EventNotificationsTests {
         Guild guild = mock(Guild.class, proxy);
         Member bot = mock(Member.class, proxy);
         when(jda.getGuildChannelById(CHANNEL)).thenReturn(channel);
+        when(jda.getGuildChannelById("1576974282179870895")).thenReturn(channel);
         when(channel.getGuild()).thenReturn(guild);
         when(channel.getId()).thenReturn(CHANNEL);
         when(channel.canTalk()).thenReturn(true);
         when(guild.getId()).thenReturn(GUILD);
         when(guild.getSelfMember()).thenReturn(bot);
         when(bot.hasPermission(channel, Permission.MESSAGE_MENTION_EVERYONE)).thenReturn(true);
+        when(bot.hasPermission(channel, Permission.MESSAGE_EMBED_LINKS)).thenReturn(true);
         var builder = RestClient.builder().baseUrl(API);
         server = MockRestServiceServer.bindTo(builder).build();
         controller = new EventNotificationsController(jda, builder.build(), GUILD, CHANNEL, "announcement-key",
@@ -65,6 +67,31 @@ class EventNotificationsTests {
                 .andExpect(jsonPath("$.allowed_mentions.parse[0]").value("everyone"))
                 .andRespond(withSuccess());
         controller.announce("announcement-key", announcement);
+        server.verify();
+    }
+
+    @Test
+    void announcesMiniEventsWithOnlyTheOrganizerMentioned() {
+        var event = new EventNotificationsController.MiniEvent(USER, "Катка", "Заходим в голосовой @here", 8L, null, null);
+        assertThatThrownBy(() -> controller.notifyMiniEvent("announcement-key", event))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+        server.expect(requestTo(API + "/channels/" + CHANNEL + "/messages")).andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.content").value("<@" + USER + "> организовал ивент"))
+                .andExpect(jsonPath("$.allowed_mentions.parse").isEmpty())
+                .andExpect(jsonPath("$.allowed_mentions.users[0]").value(USER))
+                .andExpect(jsonPath("$.embeds[0].title").value("Катка"))
+                .andExpect(jsonPath("$.embeds[0].description").value("Заходим в голосовой @here"))
+                .andExpect(jsonPath("$.embeds[0].fields[0].value").value("8"))
+                .andExpect(jsonPath("$.embeds[0].fields[1].value").value("На протяжении дня"))
+                .andRespond(withSuccess());
+        server.expect(requestTo(API + "/channels/" + CHANNEL + "/messages"))
+                .andExpect(jsonPath("$.embeds[0].fields[0].value").value("Без ограничений"))
+                .andExpect(jsonPath("$.embeds[0].fields[1].value").value("19:30–21:00"))
+                .andRespond(withSuccess());
+        controller.notifyMiniEvent("dm-key", event);
+        controller.notifyMiniEvent("dm-key",
+                new EventNotificationsController.MiniEvent(USER, "Фильм", "Смотрим вместе", null, "19:30", "21:00"));
         server.verify();
     }
 

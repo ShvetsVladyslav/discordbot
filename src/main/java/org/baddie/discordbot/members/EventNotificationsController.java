@@ -23,6 +23,7 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/event/notifications")
 public class EventNotificationsController {
+    private static final String MINI_EVENT_CHANNEL = "1576974282179870895";
     private final JDA jda;
     private final RestClient discord;
     private final String guildId;
@@ -83,6 +85,45 @@ public class EventNotificationsController {
         }
         send(channel.getId(), Map.of("content", "@here\n" + text,
                 "allowed_mentions", Map.of("parse", List.of("everyone"))), false);
+    }
+
+    @PostMapping("/mini-event")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void notifyMiniEvent(@RequestHeader(name = "X-Event-Notification-Key", required = false) String key,
+                                @RequestBody MiniEvent event) {
+        authorize(notificationKey, key);
+        String organizer = event.organizerId();
+        String time = miniEventTime(event.start(), event.end());
+        if (organizer == null || !organizer.matches("[0-9]{17,20}")
+                || event.title() == null || event.title().isBlank() || event.title().length() > 100
+                || event.description() == null || event.description().isBlank() || event.description().length() > 2000
+                || (event.capacity() != null && event.capacity() < 1) || time == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid mini-event");
+        }
+        if (!(jda.getGuildChannelById(MINI_EVENT_CHANNEL) instanceof GuildMessageChannel channel)
+                || !channel.getGuild().getId().equals(guildId) || !channel.canTalk()
+                || !channel.getGuild().getSelfMember().hasPermission(channel, Permission.MESSAGE_EMBED_LINKS)) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Mini-event channel is unavailable");
+        }
+        String capacity = event.capacity() == null ? "Без ограничений" : event.capacity().toString();
+        Map<String, Object> embed = Map.of(
+                "title", event.title().strip().replaceAll("\\s+", " "),
+                "description", event.description().strip(),
+                "fields", List.of(
+                        Map.of("name", "Количество мест", "value", capacity, "inline", true),
+                        Map.of("name", "Время", "value", time, "inline", true)));
+        send(channel.getId(), Map.of(
+                "content", "<@" + organizer + "> организовал ивент",
+                "embeds", List.of(embed),
+                "allowed_mentions", Map.of("parse", List.of(), "users", List.of(organizer))), false);
+    }
+
+    private static String miniEventTime(String start, String end) {
+        if (start == null && end == null) return "На протяжении дня";
+        String hours = "(?:[01][0-9]|2[0-3]):[0-5][0-9]";
+        if (start == null || end == null || !start.matches(hours) || !end.matches(hours)
+                || !LocalTime.parse(start).isBefore(LocalTime.parse(end))) return null;
+        return start + "–" + end;
     }
 
     @PostMapping("/santa")
@@ -141,5 +182,6 @@ public class EventNotificationsController {
 
     public record Announcement(String text) {}
     public record DirectMessage(String recipientId, String message) {}
+    public record MiniEvent(String organizerId, String title, String description, Long capacity, String start, String end) {}
     private record DiscordChannel(String id) {}
 }

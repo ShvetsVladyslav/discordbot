@@ -58,15 +58,18 @@ Tiers, placements, and removals are saved in the current browser. Removing a car
 
 ## Event notifications
 
-Both write endpoints return HTTP 204 on success and require separate server-side keys. Keep those keys out of browser code and Git.
+The notification endpoints return HTTP 204 on success and require server-side keys. Keep those keys out of browser code and Git.
 
 | Endpoint | Header | JSON |
 | --- | --- | --- |
 | `POST /api/event/notifications/announcement` | `X-Event-Announcement-Key` | `{"text":"Новогодний ивент открыт!"}` |
 | `POST /api/event/notifications/santa` | `X-Event-Notification-Key` | `{"recipientId":"123456789012345678","message":"Тестовое сообщение"}` |
+| `POST /api/event/notifications/mini-event` | `X-Event-Notification-Key` | `{"organizerId":"123456789012345678","title":"Настолки","description":"Встречаемся в голосовом","capacity":8,"start":"19:30","end":"21:00"}` |
 
 Set `EVENT_ANNOUNCEMENT_KEY` and `EVENT_ANNOUNCEMENT_CHANNEL_ID` on the bot host. The bot posts a single `@here` in the configured guild channel and needs permission to send messages and mention everyone there.
 
 The DM endpoint sends the supplied `message` verbatim, up to 2,000 characters, without triggering mentions. A Discord user who cannot receive the DM produces HTTP 422. The site can supply an optional `Idempotency-Key` header for retries.
 
-For Santa reminders, set the same `EVENT_NOTIFICATION_KEY` in the bot host and Sites secrets. On the bot host set `SANTA_SITE_URL` to the event site's HTTPS origin, `SANTA_SITE_ACCESS_TOKEN` to the Sites service-access token for a private site, and `SANTA_NOTIFICATION_POLL_ENABLED=true`. Keep the Sites service token only on the bot host. The bot checks the site every five minutes. The site prepares the reminder text with the sender role and the site link, then calls the DM endpoint.
+The mini-event endpoint posts in channel `1576974282179870895`. Allow the bot to send messages and embeds in that channel. It mentions only the organizer. Use null for unlimited capacity and null for both times when the activity spans the day.
+
+For notifications, set the same `EVENT_NOTIFICATION_KEY` in the bot host and Sites secrets. On the bot host set `SANTA_SITE_URL` to the event site's HTTPS origin, `SANTA_SITE_ACCESS_TOKEN` to the Sites service-access token for a private site, and `SANTA_NOTIFICATION_POLL_ENABLED=true`. Keep the Sites service token only on the bot host. The site calls the DM endpoint immediately with the sender role and site link. The bot checks the site every five minutes for delivery retries.
