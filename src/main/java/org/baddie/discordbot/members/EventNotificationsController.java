@@ -32,6 +32,7 @@ import java.util.Map;
 @RequestMapping("/api/event/notifications")
 public class EventNotificationsController {
     private static final String MINI_EVENT_CHANNEL = "1576974282179870895";
+    private static final int SUPPRESS_EMBEDS = 1 << 2;
     private final JDA jda;
     private final RestClient discord;
     private final String guildId;
@@ -101,21 +102,34 @@ public class EventNotificationsController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid mini-event");
         }
         if (!(jda.getGuildChannelById(MINI_EVENT_CHANNEL) instanceof GuildMessageChannel channel)
-                || !channel.getGuild().getId().equals(guildId) || !channel.canTalk()
-                || !channel.getGuild().getSelfMember().hasPermission(channel, Permission.MESSAGE_EMBED_LINKS)) {
+                || !channel.getGuild().getId().equals(guildId) || !channel.canTalk()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Mini-event channel is unavailable");
         }
         String capacity = event.capacity() == null ? "Без ограничений" : event.capacity().toString();
-        Map<String, Object> embed = Map.of(
-                "title", event.title().strip().replaceAll("\\s+", " "),
-                "description", event.description().strip(),
-                "fields", List.of(
-                        Map.of("name", "Количество мест", "value", capacity, "inline", true),
-                        Map.of("name", "Время", "value", time, "inline", true)));
-        send(channel.getId(), Map.of(
-                "content", "<@" + organizer + "> организовал ивент",
-                "embeds", List.of(embed),
-                "allowed_mentions", Map.of("parse", List.of(), "users", List.of(organizer))), false);
+        String title = event.title().strip().replaceAll("\\s+", " ")
+                .replace("\\", "\\\\").replace("*", "\\*").replace("_", "\\_")
+                .replace("~", "\\~").replace("`", "\\`").replace("|", "\\|");
+        String header = "🎄 **BADDIE | " + title + "**\n📣 <@" + organizer + "> организовал ивент\n\n";
+        String description = event.description().strip();
+        String details = "\n\n👥 **Количество мест:** " + capacity + "\n🕒 **Время:** " + time;
+        if (header.length() + description.length() + details.length() <= 2000) {
+            sendMiniEventText(channel.getId(), header + description + details, List.of(organizer));
+        } else {
+            int split = 2000 - header.length() - details.length();
+            if (Character.isHighSurrogate(description.charAt(split - 1))) split--;
+            int wordBoundary = split;
+            while (wordBoundary > split - 100 && !Character.isWhitespace(description.charAt(wordBoundary))) {
+                wordBoundary--;
+            }
+            if (Character.isWhitespace(description.charAt(wordBoundary))) split = wordBoundary;
+            sendMiniEventText(channel.getId(), header + description.substring(0, split).stripTrailing(), List.of(organizer));
+            sendMiniEventText(channel.getId(), description.substring(split).stripLeading() + details, List.of());
+        }
+    }
+
+    private void sendMiniEventText(String channelId, String content, List<String> allowedUsers) {
+        send(channelId, Map.of("content", content, "flags", SUPPRESS_EMBEDS,
+                "allowed_mentions", Map.of("parse", List.of(), "users", allowedUsers)), false);
     }
 
     private static String miniEventTime(String start, String end) {

@@ -49,7 +49,6 @@ class EventNotificationsTests {
         when(guild.getId()).thenReturn(GUILD);
         when(guild.getSelfMember()).thenReturn(bot);
         when(bot.hasPermission(channel, Permission.MESSAGE_MENTION_EVERYONE)).thenReturn(true);
-        when(bot.hasPermission(channel, Permission.MESSAGE_EMBED_LINKS)).thenReturn(true);
         var builder = RestClient.builder().baseUrl(API);
         server = MockRestServiceServer.bindTo(builder).build();
         controller = new EventNotificationsController(jda, builder.build(), GUILD, CHANNEL, "announcement-key",
@@ -77,21 +76,42 @@ class EventNotificationsTests {
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
         server.expect(requestTo(API + "/channels/" + CHANNEL + "/messages")).andExpect(method(HttpMethod.POST))
-                .andExpect(jsonPath("$.content").value("<@" + USER + "> организовал ивент"))
+                .andExpect(jsonPath("$.content").value("🎄 **BADDIE | Катка**\n📣 <@" + USER
+                        + "> организовал ивент\n\nЗаходим в голосовой @here\n\n"
+                        + "👥 **Количество мест:** 8\n🕒 **Время:** На протяжении дня"))
                 .andExpect(jsonPath("$.allowed_mentions.parse").isEmpty())
                 .andExpect(jsonPath("$.allowed_mentions.users[0]").value(USER))
-                .andExpect(jsonPath("$.embeds[0].title").value("Катка"))
-                .andExpect(jsonPath("$.embeds[0].description").value("Заходим в голосовой @here"))
-                .andExpect(jsonPath("$.embeds[0].fields[0].value").value("8"))
-                .andExpect(jsonPath("$.embeds[0].fields[1].value").value("На протяжении дня"))
+                .andExpect(jsonPath("$.flags").value(4))
+                .andExpect(jsonPath("$.embeds").doesNotExist())
                 .andRespond(withSuccess());
         server.expect(requestTo(API + "/channels/" + CHANNEL + "/messages"))
-                .andExpect(jsonPath("$.embeds[0].fields[0].value").value("Без ограничений"))
-                .andExpect(jsonPath("$.embeds[0].fields[1].value").value("19:30–21:00"))
+                .andExpect(jsonPath("$.content").value("🎄 **BADDIE | Фильм**\n📣 <@" + USER
+                        + "> организовал ивент\n\nСмотрим вместе\n\n"
+                        + "👥 **Количество мест:** Без ограничений\n🕒 **Время:** 19:30–21:00"))
                 .andRespond(withSuccess());
         controller.notifyMiniEvent("dm-key", event);
         controller.notifyMiniEvent("dm-key",
                 new EventNotificationsController.MiniEvent(USER, "Фильм", "Смотрим вместе", null, "19:30", "21:00"));
+        server.verify();
+    }
+
+    @Test
+    void preservesLongDescriptionsInASecondMessageWithoutAnotherPing() {
+        String title = "Очень длинная игра";
+        String description = "я".repeat(1999) + "!";
+        String header = "🎄 **BADDIE | " + title + "**\n📣 <@" + USER + "> организовал ивент\n\n";
+        String details = "\n\n👥 **Количество мест:** Без ограничений\n🕒 **Время:** На протяжении дня";
+        int split = 2000 - header.length() - details.length();
+        server.expect(requestTo(API + "/channels/" + CHANNEL + "/messages"))
+                .andExpect(jsonPath("$.content").value(header + description.substring(0, split)))
+                .andExpect(jsonPath("$.allowed_mentions.users[0]").value(USER))
+                .andRespond(withSuccess());
+        server.expect(requestTo(API + "/channels/" + CHANNEL + "/messages"))
+                .andExpect(jsonPath("$.content").value(description.substring(split) + details))
+                .andExpect(jsonPath("$.allowed_mentions.users").isEmpty())
+                .andRespond(withSuccess());
+        controller.notifyMiniEvent("dm-key",
+                new EventNotificationsController.MiniEvent(USER, title, description, null, null, null));
         server.verify();
     }
 
