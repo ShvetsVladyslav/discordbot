@@ -27,7 +27,10 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +43,7 @@ public class EventNotificationsController {
     private static final String[] MINI_EVENT_IMAGES = {
             "tree.jpg", "star.jpg", "gift.jpg", "bear.jpg", "penguin.jpg", "gingerbread.jpg"
     };
+    private static final DateTimeFormatter MINI_EVENT_DATE = DateTimeFormatter.ofPattern("dd.MM.uuuu");
     private static final String MINI_EVENT_BOARD = "https://baddie-new-year-2027.burni.chatgpt.site/events";
     private final JDA jda;
     private final RestClient discord;
@@ -109,31 +113,47 @@ public class EventNotificationsController {
                 || (event.capacity() != null && event.capacity() < 1) || time == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid mini-event");
         }
+        LocalDate date = miniEventDate(event.date());
         if (!(jda.getGuildChannelById(MINI_EVENT_CHANNEL) instanceof GuildMessageChannel channel)
                 || !channel.getGuild().getId().equals(guildId) || !channel.canTalk()
                 || !channel.getGuild().getSelfMember().hasPermission(channel,
                         Permission.MESSAGE_ATTACH_FILES, Permission.MESSAGE_EMBED_LINKS, Permission.MESSAGE_MENTION_EVERYONE)) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Mini-event channel is unavailable");
         }
-        sendMiniEvent(channel.getId(), event, organizer, time);
+        sendMiniEvent(channel.getId(), event, organizer, time, date);
     }
 
     private static String muteMassMentions(String text) {
         return text.replace("@everyone", "@\u200Beveryone").replace("@here", "@\u200Bhere");
     }
 
-    private void sendMiniEvent(String channelId, MiniEvent event, String organizer, String time) {
+    private static LocalDate miniEventDate(String value) {
+        if (value == null) return null;
+        if (value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+            try {
+                LocalDate date = LocalDate.parse(value);
+                if (date.getYear() > 0) return date;
+            } catch (DateTimeParseException ignored) {
+                // Report all malformed dates in the same way.
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid mini-event date");
+    }
+
+    private void sendMiniEvent(String channelId, MiniEvent event, String organizer, String time, LocalDate date) {
         String filename = MINI_EVENT_IMAGES[ThreadLocalRandom.current().nextInt(MINI_EVENT_IMAGES.length)];
         var image = new ClassPathResource("event-announcement-images/" + filename);
         String capacity = event.capacity() == null ? "Без ограничений" : event.capacity().toString();
+        String schedule = date == null ? time : MINI_EVENT_DATE.format(date) + " · " + time;
+        String board = date == null ? MINI_EVENT_BOARD : MINI_EVENT_BOARD + "?day=" + date;
         Map<String, Object> embed = Map.of(
                 "title", muteMassMentions(event.title().strip()).replaceAll("\\s+", " "),
                 "description", muteMassMentions(event.description().strip()),
                 "thumbnail", Map.of("url", "attachment://" + filename),
                 "fields", List.of(
                         Map.of("name", "👥 Количество мест", "value", capacity, "inline", true),
-                        Map.of("name", "🕒 Время", "value", time, "inline", true),
-                        Map.of("name", "Присоединиться к ивенту:", "value", MINI_EVENT_BOARD)));
+                        Map.of("name", date == null ? "🕒 Время" : "🕒 Дата и время", "value", schedule, "inline", true),
+                        Map.of("name", "Присоединиться к ивенту:", "value", board)));
         Map<String, Object> payload = Map.of(
                 "content", "<@" + organizer + "> организовал ивент\n@here",
                 "allowed_mentions", Map.of("parse", List.of("everyone"), "users", List.of(organizer)),
@@ -218,6 +238,6 @@ public class EventNotificationsController {
 
     public record Announcement(String text) {}
     public record DirectMessage(String recipientId, String message) {}
-    public record MiniEvent(String organizerId, String title, String description, Long capacity, String start, String end) {}
+    public record MiniEvent(String organizerId, String title, String description, Long capacity, String start, String end, String date) {}
     private record DiscordChannel(String id) {}
 }

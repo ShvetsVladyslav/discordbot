@@ -81,20 +81,20 @@ class EventNotificationsTests {
 
     @Test
     void announcesMiniEventsWithOneImageAndOnlyTheControlledHereMention() {
-        var event = new EventNotificationsController.MiniEvent(USER, "Катка", "Заходим в голосовой @here @everyone", 8L, null, null);
+        var event = new EventNotificationsController.MiniEvent(USER, "Катка", "Заходим в голосовой @here @everyone", 8L, null, null, "2026-12-12");
         assertThatThrownBy(() -> controller.notifyMiniEvent("announcement-key", event))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
         server.expect(requestTo(API + "/channels/" + CHANNEL + "/messages")).andExpect(method(HttpMethod.POST))
                 .andExpect(miniEventWithImage("Катка", "Заходим в голосовой @\u200Bhere @\u200Beveryone",
-                        "8", "На протяжении дня"))
+                        "8", "12.12.2026 · На протяжении дня", "2026-12-12"))
                 .andRespond(withSuccess());
         server.expect(requestTo(API + "/channels/" + CHANNEL + "/messages"))
-                .andExpect(miniEventWithImage("Фильм", "Смотрим вместе", "Без ограничений", "19:30–21:00"))
+                .andExpect(miniEventWithImage("Фильм", "Смотрим вместе", "Без ограничений", "13.12.2026 · 19:30–21:00", "2026-12-13"))
                 .andRespond(withSuccess());
         controller.notifyMiniEvent("dm-key", event);
         controller.notifyMiniEvent("dm-key",
-                new EventNotificationsController.MiniEvent(USER, "Фильм", "Смотрим вместе", null, "19:30", "21:00"));
+                new EventNotificationsController.MiniEvent(USER, "Фильм", "Смотрим вместе", null, "19:30", "21:00", "2026-12-13"));
         server.verify();
     }
 
@@ -103,14 +103,24 @@ class EventNotificationsTests {
         String title = "Очень длинная игра";
         String description = "я".repeat(1999) + "!";
         server.expect(requestTo(API + "/channels/" + CHANNEL + "/messages"))
-                .andExpect(miniEventWithImage(title, description, "Без ограничений", "На протяжении дня"))
+                .andExpect(miniEventWithImage(title, description, "Без ограничений", "На протяжении дня", null))
                 .andRespond(withSuccess());
         controller.notifyMiniEvent("dm-key",
-                new EventNotificationsController.MiniEvent(USER, title, description, null, null, null));
+                new EventNotificationsController.MiniEvent(USER, title, description, null, null, null, null));
         server.verify();
     }
 
-    private static RequestMatcher miniEventWithImage(String title, String description, String capacity, String time) {
+    @Test
+    void rejectsAnImpossibleMiniEventDate() {
+        var event = new EventNotificationsController.MiniEvent(USER, "Кино", "Описание", null, null, null,
+                "2026-02-29");
+        assertThatThrownBy(() -> controller.notifyMiniEvent("dm-key", event))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        server.verify();
+    }
+
+    private static RequestMatcher miniEventWithImage(String title, String description, String capacity, String time, String date) {
         return request -> {
             MediaType contentType = request.getHeaders().getContentType();
             assertThat(contentType.isCompatibleWith(MediaType.MULTIPART_FORM_DATA)).isTrue();
@@ -133,7 +143,7 @@ class EventNotificationsTests {
             assertThat(payload.<String>read("$.embeds[0].fields[1].value")).isEqualTo(time);
             assertThat(payload.<String>read("$.embeds[0].fields[2].name")).isEqualTo("Присоединиться к ивенту:");
             assertThat(payload.<String>read("$.embeds[0].fields[2].value"))
-                    .isEqualTo("https://baddie-new-year-2027.burni.chatgpt.site/events");
+                    .isEqualTo("https://baddie-new-year-2027.burni.chatgpt.site/events" + (date == null ? "" : "?day=" + date));
             String filename = payload.read("$.attachments[0].filename");
             assertThat(payload.<String>read("$.embeds[0].thumbnail.url")).isEqualTo("attachment://" + filename);
             assertThat(filename).isIn("tree.jpg", "star.jpg", "gift.jpg", "bear.jpg", "penguin.jpg", "gingerbread.jpg");
