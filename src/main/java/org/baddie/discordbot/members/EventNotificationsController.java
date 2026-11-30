@@ -117,7 +117,7 @@ public class EventNotificationsController {
         if (!(jda.getGuildChannelById(MINI_EVENT_CHANNEL) instanceof GuildMessageChannel channel)
                 || !channel.getGuild().getId().equals(guildId) || !channel.canTalk()
                 || !channel.getGuild().getSelfMember().hasPermission(channel,
-                        Permission.MESSAGE_ATTACH_FILES, Permission.MESSAGE_EMBED_LINKS, Permission.MESSAGE_MENTION_EVERYONE)) {
+                        Permission.MESSAGE_ATTACH_FILES, Permission.MESSAGE_EMBED_LINKS)) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Mini-event channel is unavailable");
         }
         sendMiniEvent(channel.getId(), event, organizer, time, date);
@@ -155,8 +155,8 @@ public class EventNotificationsController {
                         Map.of("name", date == null ? "🕒 Время" : "🕒 Дата и время", "value", schedule, "inline", true),
                         Map.of("name", "Присоединиться к ивенту:", "value", board)));
         Map<String, Object> payload = Map.of(
-                "content", "<@" + organizer + "> организовал ивент\n@here",
-                "allowed_mentions", Map.of("parse", List.of("everyone"), "users", List.of(organizer)),
+                "content", "<@" + organizer + "> организовал ивент",
+                "allowed_mentions", Map.of("parse", List.of(), "users", List.of(organizer)),
                 "attachments", List.of(Map.of("id", 0, "filename", filename)),
                 "embeds", List.of(embed));
         var parts = new LinkedMultiValueMap<String, Object>();

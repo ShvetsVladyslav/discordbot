@@ -57,8 +57,7 @@ class EventNotificationsTests {
         when(guild.getId()).thenReturn(GUILD);
         when(guild.getSelfMember()).thenReturn(bot);
         when(bot.hasPermission(channel, Permission.MESSAGE_MENTION_EVERYONE)).thenReturn(true);
-        when(bot.hasPermission(channel, Permission.MESSAGE_ATTACH_FILES, Permission.MESSAGE_EMBED_LINKS,
-                Permission.MESSAGE_MENTION_EVERYONE)).thenReturn(true);
+        when(bot.hasPermission(channel, Permission.MESSAGE_ATTACH_FILES, Permission.MESSAGE_EMBED_LINKS)).thenReturn(true);
         var builder = RestClient.builder().baseUrl(API);
         server = MockRestServiceServer.bindTo(builder).build();
         controller = new EventNotificationsController(jda, builder.build(), GUILD, CHANNEL, "announcement-key",
@@ -80,7 +79,7 @@ class EventNotificationsTests {
     }
 
     @Test
-    void announcesMiniEventsWithOneImageAndOnlyTheControlledHereMention() {
+    void announcesMiniEventsWithOneImageAndOnlyTheOrganizerMention() {
         var event = new EventNotificationsController.MiniEvent(USER, "Катка", "Заходим в голосовой @here @everyone", 8L, null, null, "2026-12-12");
         assertThatThrownBy(() -> controller.notifyMiniEvent("announcement-key", event))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
@@ -134,8 +133,8 @@ class EventNotificationsTests {
             String json = new String(sections[1].substring(jsonStart).getBytes(StandardCharsets.ISO_8859_1),
                     StandardCharsets.UTF_8);
             var payload = JsonPath.parse(json);
-            assertThat(payload.<String>read("$.content")).isEqualTo("<@" + USER + "> организовал ивент\n@here");
-            assertThat(payload.<List<String>>read("$.allowed_mentions.parse")).containsExactly("everyone");
+            assertThat(payload.<String>read("$.content")).isEqualTo("<@" + USER + "> организовал ивент");
+            assertThat(payload.<List<String>>read("$.allowed_mentions.parse")).isEmpty();
             assertThat(payload.<List<String>>read("$.allowed_mentions.users")).containsExactly(USER);
             assertThat(payload.<String>read("$.embeds[0].title")).isEqualTo(title);
             assertThat(payload.<String>read("$.embeds[0].description")).isEqualTo(description);
