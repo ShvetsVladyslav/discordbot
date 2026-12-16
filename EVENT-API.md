@@ -20,6 +20,30 @@ The endpoint supports server-to-server calls. Browser cross-origin access is not
 
 `GET /api/event/members/partner?exclude=<viewer-Discord-ID>` returns one random human guild member as `{"id":"…","displayName":"…"}`. Authenticate with `X-Event-Notification-Key`. The roster uses the same membership cache and excludes the requesting account and bots.
 
+## Full guild roster
+
+Send a server-to-server request with the existing event key:
+
+```http
+GET /api/event/members
+X-Event-Notification-Key: <EVENT_NOTIFICATION_KEY>
+```
+
+The response is a JSON array. Each entry includes the Discord ID as a string, the Discord username, the display name on the server, and the avatar URL:
+
+```json
+[
+  {
+    "id": "123456789012345679",
+    "username": "luckerfourleaf",
+    "displayName": "это sunny",
+    "avatarUrl": "https://cdn.discordapp.com/embed/avatars/0.png"
+  }
+]
+```
+
+The roster includes every Discord guild member, including bots and members without selected roles. It shares the in-process 10-minute cache with the other event membership endpoints. Missing or invalid keys return HTTP 401.
+
 ## Member profile and avatar
 
 ```text

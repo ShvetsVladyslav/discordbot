@@ -89,7 +89,7 @@ public class DiscordMembersService {
                 String avatar = avatarUrl(member);
                 profiles.put(member.user().username(), new EventProfile(true, name,
                         member.roles() == null ? List.of() : List.copyOf(member.roles()), member.joined_at(), avatar));
-                tierListMembers.add(new TierListMember(member.user().id(), name, avatar));
+                tierListMembers.add(new TierListMember(member.user().id(), member.user().username(), name, avatar));
             }
             Map<String, EventProfile> refreshedProfiles = Map.copyOf(profiles);
             cachedUsernames = List.copyOf(refreshed);
@@ -192,7 +192,7 @@ public class DiscordMembersService {
         }
     }
     public record MemberResponse(String nick, List<String> roles) {}
-    public record TierListMember(String id, String displayName, String avatarUrl) {}
+    public record TierListMember(String id, String username, String displayName, String avatarUrl) {}
     public record EventPartner(String id, String displayName) {}
     public record DiscordMember(String nick, List<String> roles, DiscordUser user, String joined_at, String avatar) {
         public DiscordMember(String nick, List<String> roles, DiscordUser user) {

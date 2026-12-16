@@ -48,6 +48,25 @@ class EventMembershipControllerTests {
         assertThat(controller.partner(viewer, "test-event-key")).isEqualTo(partner);
     }
 
+    @Test void fullRosterRequiresTheKeyAndReturnsMemberIdentitiesAndAvatars() throws Exception {
+        var avatar = "https://cdn.discordapp.com/embed/avatars/0.png";
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller).build();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/event/members"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
+        verifyNoInteractions(service);
+
+        when(service.getTierListMembers()).thenReturn(java.util.List.of(new DiscordMembersService.TierListMember(
+                "123456789012345679", "luckerfourleaf", "это sunny", avatar)));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/event/members")
+                        .header("X-Event-Notification-Key", "test-event-key"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control", "no-store"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[0].id").value("123456789012345679"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[0].username").value("luckerfourleaf"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[0].displayName").value("это sunny"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[0].avatarUrl").value(avatar));
+    }
+
     @Test void profileJsonIncludesAvatarUrlAlongsideExistingFields() throws Exception {
         var avatar = "https://cdn.discordapp.com/avatars/123456789012345679/" + "a".repeat(32) + ".png?size=512";
         when(service.getEventProfile("luckerfourleaf")).thenReturn(new DiscordMembersService.EventProfile(
